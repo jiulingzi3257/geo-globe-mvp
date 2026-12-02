@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>地理沙盘 MVP · 经纬网 / 半球 / 五带</title>
+  <style>
+    :root{
+      --bg:#07121f; --panel:rgba(15,32,50,.88); --line:#1f3a52;
+      --text:#e8f1f8; --muted:#9db8cc; --accent:#5aa9e6;
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body{height:100%;overflow:hidden}
+    body{
+      background:var(--bg); color:var(--text);
+      font-family:"Noto Sans SC",system-ui,-apple-system,"Microsoft YaHei",sans-serif;
+    }
+    #app{position:fixed; inset:0}
+    canvas{display:block}
+
+    /* ===== 顶栏 ===== */
+    .topbar{
+      position:sticky; top:0; z-index:20;
+      display:flex; align-items:center; justify-content:space-between;
+      padding:12px 20px; background:rgba(7,18,31,.9); border-bottom:1px solid var(--line);
+    }
+    .brand{font-size:16px; font-weight:700; letter-spacing:.5px}
+    .brand .tag{margin-left:8px; font-size:12px; font-weight:400; color:var(--accent);
+      border:1px solid var(--accent); border-radius:10px; padding:2px 9px}
+    .tip{font-size:12.5px; color:var(--muted)}
+
+    /* ===== 图例面板 ===== */
+    .panel{
+      position:fixed; left:18px; top:76px; z-index:15;
+      width:272px; background:var(--panel); border:1px solid var(--line);
+      border-radius:14px; padding:16px; backdrop-filter:blur(6px);
+    }
+    .panel h3{font-size:13.5px; margin-bottom:10px; color:var(--text)}
+    .panel h3:not(:first-child){margin-top:14px}
+    .row{display:flex; align-items:center; gap:10px; font-size:12.5px; color:var(--muted); padding:4px 0}
+    .sw{width:26px; height:0; border-top:3px solid; border-radius:2px; flex:0 0 auto}
+    .sw.dot{width:10px; height:10px; border-radius:50%; border:none}
+    .sw.dash{border-top-style:dashed}
+    .band{width:26px; height:12px; border-radius:3px; flex:0 0 auto; border:1px solid rgba(255,255,255,.15)}
+
+    /* ===== 定位 HUD ===== */
+    .hud{
+      position:fixed; right:18px; bottom:18px; z-index:15;
+      min-width:250px; background:var(--panel); border:1px solid var(--line);
+      border-radius:14px; padding:16px;
+    }
+    .hud .coords{font-size:15px; font-weight:700; color:#ffd76a; margin-bottom:6px}
+    .hud .meta{font-size:13px; color:var(--muted); line-height:1.9}
+    .hud .meta b{color:var(--text)}
+    .hud .empty{font-size:12.5px; color:var(--muted)}
+
+    /* ===== 首都信息卡片 ===== */
+    #city-card{
+      position:fixed; right:18px; top:76px; z-index:16; width:288px;
+      background:var(--panel); border:1px solid var(--line); border-radius:14px;
+      padding:18px 18px 14px; backdrop-filter:blur(6px);
+    }
+    #city-close{
+      position:absolute; right:12px; top:10px; background:none; border:none;
+      color:var(--muted); font-size:20px; cursor:pointer; line-height:1;
+    }
+    .cc-country{font-size:12.5px; color:var(--muted); letter-spacing:.5px}
+    .cc-capital{font-size:20px; font-weight:700; color:var(--text); margin:4px 0 12px}
+    .cc-meta{display:grid; grid-template-columns:72px 1fr; gap:7px 10px; font-size:13px}
+    .cc-meta dt{color:var(--muted)}
+    .cc-meta dd{color:var(--text); margin:0}
+    .cc-note{margin-top:12px; font-size:11px; color:var(--muted); line-height:1.6}
+
+    /* ===== 底部天象控制条 ===== */
+    .ctrl-bar{
+      position:fixed; left:50%; bottom:18px; transform:translateX(-50%); z-index:15;
+      display:flex; align-items:center; gap:18px; flex-wrap:wrap; justify-content:center;
+      background:var(--panel); border:1px solid var(--line); border-radius:14px;
+      padding:12px 18px; backdrop-filter:blur(6px); max-width:92vw;
+    }
+    .ctrl-group{display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--muted)}
+    .season-btn{
+      background:rgba(255,255,255,.06); border:1px solid var(--line); color:var(--text);
+      border-radius:10px; padding:6px 12px; font-size:12.5px; cursor:pointer;
+    }
+    .season-btn.active{background:var(--accent); border-color:var(--accent); color:#06121f; font-weight:700}
+    input[type=range]{width:180px; accent-color:var(--accent)}
+    .ctrl-read{font-size:13px; color:var(--text); white-space:nowrap}
+    .ctrl-read b{color:#ffd76a}
+
+    /* ===== 窄屏适配：面板/卡片收缩，避免遮挡球体 ===== */
+    @media (max-width: 768px){
+      .panel{width:208px; left:10px; top:62px; padding:12px; border-radius:12px}
+      .panel h3{font-size:12.5px}
+      .row{font-size:11.5px}
+      .hud{right:10px; bottom:10px; min-width:196px; padding:12px}
+      #city-card{width:calc(100vw - 20px); right:10px; top:62px}
+      .ctrl-bar{gap:10px; padding:10px 12px; max-width:96vw}
+      input[type=range]{width:120px}
+      .tip{display:none}
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">🌍 地理沙盘 MVP <span class="tag">经纬网 · 五带 · 时区 · 昼夜</span></div>
+    <div class="tip">左键拖拽旋转 · 滚轮缩放 · 单击球体查看定位与半球</div>
+  </header>
+
+  <div id="app"></div>
+
+  <!-- 图例：四大核心模块 -->
+  <aside class="panel">
+    <h3>① 经纬网底座（辅助网格）</h3>
+    <div class="row"><span class="sw" style="border-color:#3a4666"></span>30° 间隔经纬线</div>
+
+    <h3>② 特殊纬线 / 经线</h3>
+    <div class="row"><span class="sw" style="border-color:#39d0ff"></span>赤道 0°</div>
+    <div class="row"><span class="sw" style="border-color:#ffd23f"></span>南 / 北回归线 ±23.5°</div>
+    <div class="row"><span class="sw" style="border-color:#b39ddb"></span>南 / 北极圈 ±66.5°</div>
+    <div class="row"><span class="sw dash" style="border-color:#7cf29a"></span>本初子午线 0°</div>
+
+    <h3>③ 半球与定位</h3>
+    <div class="row"><span class="sw dot" style="background:#ffe08a"></span>点击取点：经纬度 · 南北/东西半球</div>
+
+    <h3>④ 五带（按纬度范围判定）</h3>
+    <div class="row"><span class="band" style="background:#ff6b6b"></span>热带：±23.5° 之间</div>
+    <div class="row"><span class="band" style="background:#7cf29a"></span>温带：23.5°–66.5°</div>
+    <div class="row"><span class="band" style="background:#7aa5d2"></span>寒带：66.5° 以内极区</div>
+
+    <h3>⑤ 陆地轮廓（异步加载）</h3>
+    <div class="row"><span class="band" style="background:#3f7d5b"></span>大洲 / 国家陆地（Natural Earth 110m）</div>
+    <div class="row" id="land-status" style="color:var(--muted)">陆地轮廓：加载中…</div>
+
+    <h3>⑥ 首都 / 城市点位（异步加载）</h3>
+    <div class="row"><span class="sw dot" style="background:#ffe08a"></span>国家级首都（点击查看人文信息）</div>
+    <div class="row" id="city-status" style="color:var(--muted)">首都点位：加载中…</div>
+
+    <h3>⑦ 时区与日期变更线</h3>
+    <div class="row"><span class="band" style="background:#2a6fb5"></span>理论时区：每 15° 一时区（淡色带）</div>
+    <div class="row"><span class="sw dash" style="border-color:#ff3b30"></span>国际日期变更线（180° 附近）</div>
+
+    <h3>⑧ 昼夜与极昼极夜</h3>
+    <div class="row"><span class="band" style="background:#0b1f3a"></span>夜半球：背阳侧压暗，晨昏线为明暗过渡带</div>
+    <div class="row"><span class="sw" style="border-color:#ffe94a"></span>几何晨昏线：晨线（亮黄）/ 昏线（橙黄）</div>
+    <div class="row"><span class="sw" style="border-color:#d6c6f5"></span>极圈呼吸高亮：66.5° 极昼极夜边界</div>
+    <div class="row">点击球面读取理论昼长；极圈内判极昼/极夜，圈外判昼长/短</div>
+  </aside>
+
+  <!-- 定位结果 -->
+  <section class="hud">
+    <div class="empty" id="hud-empty">单击球体任意位置，读取该点经纬度与所属半球、温度带。</div>
+    <div id="hud-body" hidden>
+      <div class="coords" id="hud-coords"></div>
+      <div class="meta" id="hud-meta"></div>
+      <div class="meta" id="hud-day"></div>
+    </div>
+  </section>
+
+  <!-- 首都人文信息卡片 -->
+  <aside id="city-card" hidden>
+    <button id="city-close" title="关闭">×</button>
+    <div class="cc-country" id="cc-country"></div>
+    <div class="cc-capital" id="cc-capital"></div>
+    <dl class="cc-meta">
+      <dt>城市人口</dt><dd id="cc-pop"></dd>
+      <dt>语言区</dt><dd id="cc-lang"></dd>
+    </dl>
+    <div class="cc-note">人口为都市区口径；语言区为教学概略归类，非精确语言分布。</div>
+  </aside>
+
+  <!-- 时间与天象控制条 -->
+  <div class="ctrl-bar">
+    <div class="ctrl-group">
+      <span>直射纬度</span>
+      <input type="range" id="decl-slider" min="-23.5" max="23.5" step="0.1" value="0">
+      <span id="decl-read">0°</span>
+    </div>
+    <div class="ctrl-group" id="season-group">
+      <button class="season-btn" data-key="spring"  data-decl="0">春分</button>
+      <button class="season-btn" data-key="summer"  data-decl="23.5">夏至</button>
+      <button class="season-btn" data-key="autumn"  data-decl="0">秋分</button>
+      <button class="season-btn" data-key="winter"  data-decl="-23.5">冬至</button>
+    </div>
+    <div class="ctrl-group">
+      <span>时刻</span>
+      <input type="range" id="time-slider" min="0" max="24" step="0.1" value="12">
+      <span id="time-read">12:00</span>
+    </div>
+    <div class="ctrl-read" id="sun-read">直射点：0°（春秋分）</div>
+    <div class="ctrl-read" id="polar-read">全球昼夜平分</div>
+  </div>
+
+  <!-- TopoJSON 解码库（全局 topojson），用于异步解析陆地边界 -->
+  <script src="https://fastly.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <!-- earcut 多边形三角剖分（全局 earcut），支持内环洞与凹多边形 -->
+  <script src="https://fastly.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js"></script>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://fastly.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://fastly.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    /* ============================================================
+     * 配置常量
+     * ============================================================ */
+    const R = 2;                                   // 地球半径（场景单位）
+    const DEG = THREE.MathUtils.degToRad;
+
+    // ★★★ 替换高清卫星贴图：把下面引号内改成贴图地址（等距圆柱投影，宽:高 = 2:1，JPG/PNG）。
+    // 留 null 即使用默认纯蓝色底图。示例：'https://example.com/earth-blue-marble.jpg'
+    const EARTH_TEXTURE_URL = null;
+
+    // 黄赤交角 23.5°；地轴与黄道面夹角为 66.5°。
+    // 规约：地轴倾角严格按 66.5°（= 黄赤交角 23.5°）设定。
+    const OBLIQUITY = 23.5;
+
+    // 配色（与右侧图例一一对应）
+    const COLOR = {
+      grid:      0x3a4666,  // 辅助经纬网
+      equator:   0x39d0ff,  // 赤道
+      tropic:    0xffd23f,  // 回归线
+      polar:     0xb39ddb,  // 极圈
+      prime:     0x7cf29a,  // 本初子午线
+      axis:      0xcccccc,  // 地轴
+      pick:      0xffe08a,  // 点击取点
+      land:      0x3f7d5b,  // 陆地填充
+      landLine:  0x2c5a41,  // 陆地轮廓线
+      city:      0xffd76a,  // 首都点位
+      tzA:       0x2a6fb5,  // 时区带（交替色 A）
+      tzB:       0x3a86c9,  // 时区带（交替色 B）
+      tzLine:    0x5a86b8,  // 时区边界线
+      dateLine:  0xff3b30   // 国际日期变更线
+    };
+
+    // 陆地边界数据源：Natural Earth 110m（TopoJSON，jsDelivr 镜像）
+    const LAND_TOPO_URL = 'https://fastly.jsdelivr.net/npm/world-atlas@2/countries-110m.json';
+
+    // 首都 / 城市点位数据源：Natural Earth 110m 居民地（GeoJSON，jsDelivr gh 镜像）
+    const CITIES_URL = 'https://fastly.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_110m_populated_places_simple.geojson';
+
+    // 语言区概略表（ISO 3166-1 alpha-2 → 主要语言）；未收录国家显示“—”。
+    // 仅作教学归类，不代表精确语言分布边界。
+    const LANG_BY_ISO = {
+      CN:'汉语', HK:'汉语', TW:'汉语', JP:'日语', KR:'韩语', KP:'朝鲜语',
+      GB:'英语', IE:'英语', AU:'英语', NZ:'英语', CA:'英语 / 法语', US:'英语',
+      FR:'法语', DE:'德语', AT:'德语', CH:'德语 / 法语', NL:'荷兰语', BE:'荷兰语 / 法语',
+      ES:'西班牙语', IT:'意大利语', PT:'葡萄牙语', RU:'俄语', UA:'乌克兰语',
+      SE:'瑞典语', NO:'挪威语', DK:'丹麦语', FI:'芬兰语', PL:'波兰语', CZ:'捷克语',
+      HU:'匈牙利语', RO:'罗马尼亚语', GR:'希腊语', TR:'土耳其语', IL:'希伯来语',
+      SA:'阿拉伯语', AE:'阿拉伯语', EG:'阿拉伯语', DZ:'阿拉伯语', MA:'阿拉伯语',
+      IQ:'阿拉伯语', JO:'阿拉伯语', IR:'波斯语', PK:'乌尔都语', IN:'印地语 / 英语',
+      BD:'孟加拉语', TH:'泰语', VN:'越南语', ID:'印尼语', MY:'马来语', SG:'马来语 / 汉语 / 英语',
+      PH:'他加禄语', MM:'缅甸语', KH:'高棉语', LK:'僧伽罗语 / 泰米尔语', MN:'蒙古语',
+      MX:'西班牙语', AR:'西班牙语', CL:'西班牙语', CO:'西班牙语', PE:'西班牙语',
+      VE:'西班牙语', CU:'西班牙语', CR:'西班牙语', UY:'西班牙语', PY:'西班牙语',
+      BR:'葡萄牙语', ZA:'祖鲁语 / 英语', NG:'英语', KE:'斯瓦希里语 / 英语', TZ:'斯瓦希里语',
+      GH:'英语', SN:'法语', CI:'法语', CM:'法语 / 英语', AO:'葡萄牙语', MZ:'葡萄牙语'
+    };
+
+    /* ============================================================
+     * 场景 / 相机 / 渲染器 / 交互
+     * ============================================================ */
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x07121f);
+
+    const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 100);
+    camera.position.set(0, 1.1, 5.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    document.getElementById('app').appendChild(renderer.domElement);
+
+    // 左键旋转、滚轮缩放；不开自动自转，球体可停在任意位置
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.minDistance = 3;
+    controls.maxDistance = 10;
+    controls.autoRotate = false;
+
+    // 灯光：弱环境光保留夜侧轮廓，直射光随节气/时刻移动
+    scene.add(new THREE.AmbientLight(0xffffff, 0.28));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.25);
+    sun.position.set(5, 3, 5);
+    scene.add(sun);
+    scene.add(sun.target);
+
+    /* ============================================================
+     * 地球组：球体 + 经纬网底座 + 特殊线 + 标注 + 地轴
+     * 整组绕 Z 轴倾斜 OBLIQUITY，模拟黄赤交角
+     * ============================================================ */
+    const earthGroup = new THREE.Group();
+    earthGroup.rotation.z = DEG(OBLIQUITY);
+    scene.add(earthGroup);
+
+    // ---------- 地球本体 ----------
+    const earthMaterial = new THREE.MeshPhongMaterial({
+      color: 0x1a5fb4,
+      map: EARTH_TEXTURE_URL ? new THREE.TextureLoader().load(EARTH_TEXTURE_URL) : null,
+      shininess: 12
+    });
+    const earth = new THREE.Mesh(new THREE.SphereGeometry(R, 64, 64), earthMaterial);
+    earthGroup.add(earth);
+
+    /* ============================================================
+     * 模块⑧：时间与天象引擎（昼夜交替 / 晨昏线 / 极昼极夜）
+     * state.decl  太阳直射点纬度 δ（°，北正南负）
+     * state.hour  模拟时刻 0–24（h=12 时正午经线为 0°）
+     * 太阳局部方向：s = (cosδ·sinλ_s, sinδ, cosδ·cosλ_s)，λ_s=(12−h)·15°
+     * ============================================================ */
+    const state = { decl: 0, hour: 12 };
+
+    // 夜半球遮罩：包住球体，按法线·太阳方向点乘压暗背阳侧；昼侧透明。
+    // 位于陆地/网格之上、点位与标注之下；不参与射线拾取。
+    const nightUniforms = { uSunLocal: { value: new THREE.Vector3(0, 0, 1) } };
+    const nightMask = new THREE.Mesh(
+      new THREE.SphereGeometry(R * 1.005, 64, 64),
+      new THREE.ShaderMaterial({
+        uniforms: nightUniforms,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.FrontSide,
+        vertexShader: `
+          varying vec3 vObjNormal;
+          void main() {
+            vObjNormal = normal;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }`,
+        fragmentShader: `
+          uniform vec3 uSunLocal;
+          varying vec3 vObjNormal;
+          void main() {
+            float d = dot(normalize(vObjNormal), normalize(uSunLocal));
+            // d>0 昼侧透明；d<0 夜侧压暗；±0.15 之间为晨昏过渡带
+            float night = 1.0 - smoothstep(-0.15, 0.15, d);
+            gl_FragColor = vec4(vec3(0.012, 0.035, 0.09), night * 0.55);
+          }`
+      })
+    );
+    nightMask.renderOrder = 5;
+    nightMask.raycast = () => {};
+    earthGroup.add(nightMask);
+
+    /* ---------- 几何晨昏线：与太阳方向垂直的大圆，反求描边 ----------
+     * 晨昏线上单位法线 n 满足 n·s = 0；取 s 的正交基 u、v，
+     * n(θ)=cosθ·u + sinθ·v。地球自西向东自转（ω 沿 +Y），
+     * 切向速度 v_rot = ω×n = (n.z, 0, −n.x)；
+     * v_rot·s > 0 向昼侧运动 → 晨线；< 0 向夜侧 → 昏线。
+     * ---------------------------------------------------------- */
+    const terminatorLayer = new THREE.Group();
+    earthGroup.add(terminatorLayer);
+
+    const dawnMat = new THREE.LineBasicMaterial({ color: 0xffe94a, transparent: true, opacity: 0.95 });
+    const duskMat = new THREE.LineBasicMaterial({ color: 0xffb02e, transparent: true, opacity: 0.95 });
+    const dawnLine = new THREE.Line(new THREE.BufferGeometry(), dawnMat);
+    const duskLine = new THREE.Line(new THREE.BufferGeometry(), duskMat);
+    dawnLine.raycast = () => {}; duskLine.raycast = () => {};
+    terminatorLayer.add(dawnLine, duskLine);
+
+    const dawnLabel = makeLabel('晨线', '#ffe94a');
+    const duskLabel = makeLabel('昏线', '#ffb02e');
+    terminatorLayer.add(dawnLabel, duskLabel);
+
+    function buildTerminator(s) {
+      // 选与 s 不平行的临时向量，构造正交基
+      const t = Math.abs(s.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+      const u = new THREE.Vector3().crossVectors(s, t).normalize();
+      const v = new THREE.Vector3().crossVectors(s, u).normalize();
+
+      const N = 128;
+      const dawnPts = [], duskPts = [];
+      const dawnSum = new THREE.Vector3(), duskSum = new THREE.Vector3();
+      for (let i = 0; i < N; i++) {
+        const theta = i / N * Math.PI * 2;
+        const n = new THREE.Vector3()
+          .copy(u).multiplyScalar(Math.cos(theta))
+          .addScaledVector(v, Math.sin(theta));
+        const vRot = new THREE.Vector3(n.z, 0, -n.x); // ω(+Y) × n
+        if (vRot.dot(s) > 0) { dawnPts.push(n.clone()); dawnSum.add(n); }
+        else { duskPts.push(n.clone()); duskSum.add(n); }
+      }
+
+      dawnLine.geometry.dispose();
+      duskLine.geometry.dispose();
+      dawnLine.geometry = new THREE.BufferGeometry().setFromPoints(
+        dawnPts.map(p => p.clone().multiplyScalar(R * 1.007)));
+      duskLine.geometry = new THREE.BufferGeometry().setFromPoints(
+        duskPts.map(p => p.clone().multiplyScalar(R * 1.007)));
+
+      if (dawnSum.lengthSq() > 1e-6) dawnLabel.position.copy(dawnSum.normalize().multiplyScalar(R * 1.12));
+      if (duskSum.lengthSq() > 1e-6) duskLabel.position.copy(duskSum.normalize().multiplyScalar(R * 1.12));
+    }
+
+    // 局部系太阳方向（地轴坐标系）
+    function sunLocalDir(declDeg, hour) {
+      const delta = DEG(declDeg);
+      const lambda = DEG((12 - hour) * 15);
+      return new THREE.Vector3(
+        Math.cos(delta) * Math.sin(lambda),
+        Math.sin(delta),
+        Math.cos(delta) * Math.cos(lambda)
+      ).normalize();
+    }
+
+    const timeRead = document.getElementById('time-read');
+    const sunRead = document.getElementById('sun-read');
+    const polarRead = document.getElementById('polar-read');
+    const declRead = document.getElementById('decl-read');
+    const declSlider = document.getElementById('decl-slider');
+
+    function fmtHour(hour) {
+      const h = Math.floor(((hour % 24) + 24) % 24);
+      const m = Math.floor((((hour - Math.floor(hour)) * 60) % 60) + 0.5);
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+
+    function declText(decl) {
+      if (Math.abs(decl) < 0.01) return '0°';
+      return Math.abs(decl).toFixed(1) + (decl > 0 ? '°N' : '°S');
+    }
+
+    function updateSun() {
+      const dir = sunLocalDir(state.decl, state.hour);
+      nightUniforms.uSunLocal.value.copy(dir);
+      buildTerminator(dir);
+
+      // 平行光转到世界方向（earthGroup 位于原点），target 指向地心
+      const worldDir = earthGroup.localToWorld(dir.clone());
+      sun.position.copy(worldDir.multiplyScalar(6));
+      sun.target.position.set(0, 0, 0);
+
+      // 直射点纬度读数
+      let season;
+      if (Math.abs(state.decl) < 0.01) season = '（春秋分）';
+      else if (state.decl > 0) season = '（夏至）';
+      else season = '（冬至）';
+      sunRead.textContent = `直射点：${declText(state.decl)}${season}`;
+      declRead.textContent = declText(state.decl);
+
+      // 极区昼夜状态
+      if (state.decl > 0.01) polarRead.textContent = '北极圈内极昼 · 南极圈内极夜';
+      else if (state.decl < -0.01) polarRead.textContent = '北极圈内极夜 · 南极圈内极昼';
+      else polarRead.textContent = '全球昼夜平分';
+
+      timeRead.textContent = fmtHour(state.hour);
+    }
+
+    // 节气快捷按钮：与直射纬度滑块双向同步
+    const seasonBtns = [...document.querySelectorAll('.season-btn')];
+    function syncSeasonActive() {
+      // 滑块 0° 同时对应春分/秋分，无法由直射纬度区分，故不强行高亮其一
+      let key = null;
+      if (Math.abs(state.decl - 23.5) < 0.01) key = 'summer';
+      else if (Math.abs(state.decl + 23.5) < 0.01) key = 'winter';
+      seasonBtns.forEach(b => b.classList.toggle('active', b.dataset.key === key));
+    }
+    seasonBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.decl = parseFloat(btn.dataset.decl);
+        declSlider.value = state.decl;
+        syncSeasonActive();
+        updateSun();
+      });
+    });
+    declSlider.addEventListener('input', () => {
+      state.decl = parseFloat(declSlider.value);
+      syncSeasonActive();
+      updateSun();
+    });
+    syncSeasonActive();
+
+    // 时刻滑块
+    const timeSlider = document.getElementById('time-slider');
+    timeSlider.addEventListener('input', () => {
+      state.hour = parseFloat(timeSlider.value);
+      updateSun();
+    });
+
+    updateSun();
+
+    /* ============================================================
+     * 模块④：五带球面色带（按纬度带半透明铺色，位于球体之上、陆地之下）
+     * ============================================================ */
+    function climateBand(latMin, latMax, color, opacity) {
+      const segLat = 10, segLon = 72;
+      const vertices = [], indices = [];
+      for (let i = 0; i <= segLat; i++) {
+        const lat = latMin + (latMax - latMin) * i / segLat;
+        for (let j = 0; j <= segLon; j++) {
+          const lon = -180 + 360 * j / segLon;
+          vertices.push(...llToVec(lat, lon, R * 1.001).toArray());
+        }
+      }
+      for (let i = 0; i < segLat; i++) {
+        for (let j = 0; j < segLon; j++) {
+          const a = i * (segLon + 1) + j, b = a + 1, c = a + segLon + 1, d = c + 1;
+          indices.push(a, c, b, b, c, d);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      const mat = new THREE.MeshBasicMaterial({
+        color, transparent: true, opacity,
+        side: THREE.DoubleSide, depthWrite: false
+      });
+      return new THREE.Mesh(geo, mat);
+    }
+
+    const bandLayer = new THREE.Group();
+    bandLayer.add(climateBand(-23.5,  23.5, 0xff6b6b, 0.26));  // 热带
+    bandLayer.add(climateBand( 23.5,  66.5, 0x7cf29a, 0.22));  // 北温带
+    bandLayer.add(climateBand(-66.5, -23.5, 0x7cf29a, 0.22));  // 南温带
+    bandLayer.add(climateBand( 66.5,  90,   0x7aa5d2, 0.28));  // 北寒带
+    bandLayer.add(climateBand(-90,   -66.5, 0x7aa5d2, 0.28));  // 南寒带
+    earthGroup.add(bandLayer);
+
+    /* ============================================================
+     * 模块⑦：时区色带 + 国际日期变更线
+     * 理论时区：每 15° 一时区；n = round(lon/15)，0 为中时区
+     * ============================================================ */
+    function lonLatGrid(lonMin, lonMax, latMin, latMax, color, opacity, dist) {
+      const segLon = 12, segLat = 24;
+      const vertices = [], indices = [];
+      for (let i = 0; i <= segLat; i++) {
+        const lat = latMin + (latMax - latMin) * i / segLat;
+        for (let j = 0; j <= segLon; j++) {
+          const lon = lonMin + (lonMax - lonMin) * j / segLon;
+          vertices.push(...llToVec(lat, lon, dist).toArray());
+        }
+      }
+      for (let i = 0; i < segLat; i++) {
+        for (let j = 0; j < segLon; j++) {
+          const a = i * (segLon + 1) + j, b = a + 1, c = a + segLon + 1, d = c + 1;
+          indices.push(a, c, b, b, c, d);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      const mat = new THREE.MeshBasicMaterial({
+        color, transparent: true, opacity,
+        side: THREE.DoubleSide, depthWrite: false
+      });
+      return new THREE.Mesh(geo, mat);
+    }
+
+    const CN_NUM = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
+    // 理论时区命名：中时区 / 东X区 / 西X区
+    function timezoneName(lon) {
+      let n = Math.round(lon / 15);
+      n = Math.max(-12, Math.min(12, n));
+      if (n === 0) return '中时区';
+      return (n > 0 ? '东' : '西') + CN_NUM[Math.abs(n)] + '区';
+    }
+
+    const tzLayer = new THREE.Group();
+    for (let i = 0; i < 24; i++) {
+      const lonMin = -180 + i * 15, lonMax = lonMin + 15;
+      tzLayer.add(lonLatGrid(lonMin, lonMax, -90, 90, i % 2 ? COLOR.tzA : COLOR.tzB, 0.07, R * 1.0015));
+      if (lonMin !== -180) tzLayer.add(meridian(lonMin, COLOR.tzLine, 0.35)); // 180° 由日界线红线负责
+    }
+    earthGroup.add(tzLayer);
+
+    // 国际日期变更线：贴 180° 经线，红色高亮虚线（P0 简化，未画避让陆地的实际折线）
+    const dateLineLayer = new THREE.Group();
+    dateLineLayer.add(meridian(180, COLOR.dateLine, 1, true));
+    earthGroup.add(dateLineLayer);
+
+    // 时区名称标注（赤道南侧一圈）
+    const tzLabelLayer = new THREE.Group();
+    for (let i = 0; i < 24; i++) {
+      const lonC = -180 + i * 15 + 7.5;
+      const sp = makeLabel(timezoneName(lonC), '#9fc7e8');
+      sp.scale.set(0.8, 0.28, 1);
+      sp.position.copy(llToVec(-9, lonC, R * 1.006));
+      tzLabelLayer.add(sp);
+    }
+    earthGroup.add(tzLabelLayer);
+
+    /* ============================================================
+     * 模块①：经纬网系统（最底层渲染底座，后续所有图层挂在它之上）
+     * 坐标约定：Y 轴为北极；λ 东经为正，φ 北纬为正
+     * x = R·cosφ·sinλ, y = R·sinφ, z = R·cosφ·cosλ
+     * ============================================================ */
+    function llToVec(latDeg, lonDeg, dist = R * 1.004) {
+      const phi = DEG(latDeg), lam = DEG(lonDeg);
+      return new THREE.Vector3(
+        dist * Math.cos(phi) * Math.sin(lam),
+        dist * Math.sin(phi),
+        dist * Math.cos(phi) * Math.cos(lam)
+      );
+    }
+
+    // 纬线（东西向纬圈）
+    function parallel(latDeg, color, opacity = 1) {
+      const phi = DEG(latDeg);
+      const pts = [];
+      const r = R * 1.004 * Math.cos(phi);
+      const y = R * 1.004 * Math.sin(phi);
+      for (let i = 0; i <= 128; i++) {
+        const lam = DEG(i / 128 * 360);
+        pts.push(new THREE.Vector3(r * Math.sin(lam), y, r * Math.cos(lam)));
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      return new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity }));
+    }
+
+    // 经线（南北向经线圈，整圆）
+    function meridian(lonDeg, color, opacity = 1, dashed = false) {
+      const lam = DEG(lonDeg);
+      const pts = [];
+      for (let i = 0; i <= 128; i++) {
+        const theta = DEG(i / 128 * 360);
+        const r = R * 1.004 * Math.cos(theta);
+        pts.push(new THREE.Vector3(r * Math.sin(lam), R * 1.004 * Math.sin(theta), r * Math.cos(lam)));
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const mat = dashed
+        ? new THREE.LineDashedMaterial({ color, transparent: true, opacity, dashSize: 0.08, gapSize: 0.06 })
+        : new THREE.LineBasicMaterial({ color, transparent: true, opacity });
+      const line = new THREE.Line(geo, mat);
+      if (dashed) line.computeLineDistances();
+      return line;
+    }
+
+    // 辅助网格：30° 间隔淡灰蓝
+    const gridLayer = new THREE.Group();
+    for (let lat = -60; lat <= 60; lat += 30) gridLayer.add(parallel(lat, COLOR.grid, 0.5));
+    for (let lon = 0; lon < 180; lon += 30) gridLayer.add(meridian(lon, COLOR.grid, 0.5));
+    earthGroup.add(gridLayer);
+
+    /* ============================================================
+     * 模块②：特殊纬线 / 经线
+     * 赤道 0°、南北回归线 ±23.5°、南北极圈 ±66.5°、本初子午线 0°
+     * ============================================================ */
+    const specialLayer = new THREE.Group();
+    specialLayer.add(parallel(0, COLOR.equator, 1));        // 赤道
+    specialLayer.add(parallel(23.5, COLOR.tropic, 1));      // 北回归线
+    specialLayer.add(parallel(-23.5, COLOR.tropic, 1));     // 南回归线
+    specialLayer.add(parallel(66.5, COLOR.polar, 1));       // 北极圈
+    specialLayer.add(parallel(-66.5, COLOR.polar, 1));     // 南极圈
+    specialLayer.add(meridian(0, COLOR.prime, 1, true));   // 本初子午线（虚线）
+    earthGroup.add(specialLayer);
+
+    // 极圈呼吸高亮：叠在 66.5° 极圈之上，透明度随时间正弦脉动，辅助判断极昼极夜边界
+    const polarBreathMats = [];
+    const polarBreathGroup = new THREE.Group();
+    [66.5, -66.5].forEach(lat => {
+      const base = parallel(lat, COLOR.polar, 1);
+      const mat = new THREE.LineBasicMaterial({ color: 0xd6c6f5, transparent: true, opacity: 0.5 });
+      polarBreathMats.push(mat);
+      polarBreathGroup.add(new THREE.Line(base.geometry, mat));
+    });
+    earthGroup.add(polarBreathGroup);
+    const breathClock = new THREE.Clock();
+
+    // ---------- 地轴（贯穿两极，随组一起倾斜） ----------
+    const axisPts = [
+      new THREE.Vector3(0, -R * 1.18, 0),
+      new THREE.Vector3(0,  R * 1.18, 0)
+    ];
+    const axisLine = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(axisPts),
+      new THREE.LineBasicMaterial({ color: COLOR.axis, transparent: true, opacity: 0.6 })
+    );
+    earthGroup.add(axisLine);
+
+    /* ============================================================
+     * 模块⑤：陆地轮廓（异步 fetch，不阻塞首屏；失败降级不影响球体与五带）
+     * 数据源 Natural Earth 110m TopoJSON，解码后按国家外环三角扇铺色 + 描边
+     * ============================================================ */
+    function lonLatToVec(lon, lat, dist = R * 1.003) {
+      const phi = DEG(lat), lam = DEG(lon);
+      return new THREE.Vector3(
+        dist * Math.cos(phi) * Math.sin(lam),
+        dist * Math.sin(phi),
+        dist * Math.cos(phi) * Math.cos(lam)
+      );
+    }
+
+    const landLayer = new THREE.Group();
+    earthGroup.add(landLayer);
+
+    const landFillMat = new THREE.MeshBasicMaterial({
+      color: COLOR.land, transparent: true, opacity: 0.92, side: THREE.DoubleSide
+    });
+    const landLineMat = new THREE.LineBasicMaterial({ color: COLOR.landLine, transparent: true, opacity: 0.9 });
+
+    // 经度跳变归一化：跨 180° 经线的环在局部平面展开，避免剖分时被拉跨全球
+    function unwrapRing(ring) {
+      if (ring.length < 2) return ring.map(p => [p[0], p[1]]);
+      const out = [[ring[0][0], ring[0][1]]];
+      let prev = ring[0][0];
+      for (let i = 1; i < ring.length; i++) {
+        let lon = ring[i][0];
+        while (lon - prev > 180) lon -= 360;
+        while (prev - lon > 180) lon += 360;
+        out.push([lon, ring[i][1]]);
+        prev = lon;
+      }
+      return out;
+    }
+
+    // 单多边形（外环 + 若干内岛洞）earcut 三角剖分，再把顶点映射回球面
+    function buildPolygonMesh(rings) {
+      const outer = unwrapRing(rings[0]);
+      const holes = rings.slice(1).map(unwrapRing);
+
+      const coords = [];
+      outer.forEach(([lon, lat]) => coords.push([lon, lat]));
+      holes.forEach(h => h.forEach(([lon, lat]) => coords.push([lon, lat])));
+
+      const flat = [];
+      coords.forEach(([lon, lat]) => flat.push(lon, lat));
+
+      // earcut 洞索引按顶点计：外环顶点数累计
+      const holeIdx = [];
+      let vcount = outer.length;
+      holes.forEach(h => { holeIdx.push(vcount); vcount += h.length; });
+
+      const tris = earcut(flat, holeIdx, 2);
+
+      const positions = [];
+      for (let i = 0; i < tris.length; i++) {
+        const [lon, lat] = coords[tris[i]];
+        const v = lonLatToVec(lon, lat, R * 1.003);
+        positions.push(v.x, v.y, v.z);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, landFillMat);
+
+      // 外环轮廓线
+      const pts = outer.map(([lon, lat]) => lonLatToVec(lon, lat, R * 1.003));
+      landLayer.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), landLineMat));
+      return mesh;
+    }
+
+    function buildLand(features) {
+      features.forEach(f => {
+        const g = f.geometry;
+        if (!g) return;
+        const polys = g.type === 'Polygon' ? [g.coordinates]
+          : g.type === 'MultiPolygon' ? g.coordinates : [];
+        polys.forEach(poly => {
+          try { landLayer.add(buildPolygonMesh(poly)); }
+          catch (_) { /* 单个异常环跳过，不影响其余国家 */ }
+        });
+      });
+    }
+
+    const landStatus = document.getElementById('land-status');
+    fetch(LAND_TOPO_URL)
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(topo => {
+        const features = topojson.feature(topo, topo.objects.countries).features;
+        buildLand(features);
+        landStatus.textContent = `陆地轮廓：已加载（${features.length} 个国家/地区）`;
+        landStatus.style.color = '#7cf29a';
+      })
+      .catch(err => {
+        landStatus.textContent = '陆地轮廓未加载：' + err.message + '（不影响球体与五带演示）';
+        landStatus.style.color = '#ff8a8a';
+      });
+
+    /* ============================================================
+     * 模块⑥：首都 / 城市点位（异步流式加载，不阻塞首屏）
+     * 筛国家级首都；点击弹出侧边人文信息卡片
+     * ============================================================ */
+    const cityLayer = new THREE.Group();
+    earthGroup.add(cityLayer);
+    const cityMeshes = [];
+    const CITY_BASE = COLOR.city;
+    const CITY_HOVER = 0xfff3c0;
+
+    function formatPop(n) {
+      if (n == null) return '—';
+      if (n >= 1e6) return (n / 1e6).toFixed(1) + ' 百万';
+      if (n >= 1e3) return Math.round(n / 1e3) + ' 千';
+      return String(n);
+    }
+
+    function addCityPoint(prop) {
+      const lon = prop.longitude, lat = prop.latitude;
+      if (lon == null || lat == null) return;
+      const mat = new THREE.MeshBasicMaterial({ color: CITY_BASE });
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 12), mat);
+      m.position.copy(lonLatToVec(lon, lat, R * 1.006));
+      m.userData.prop = prop;
+      m.userData.baseColor = CITY_BASE;
+      m.userData.hoverColor = CITY_HOVER;
+      cityLayer.add(m);
+      cityMeshes.push(m);
+    }
+
+    const cityCard = document.getElementById('city-card');
+    const ccCountry = document.getElementById('cc-country');
+    const ccCapital = document.getElementById('cc-capital');
+    const ccPop = document.getElementById('cc-pop');
+    const ccLang = document.getElementById('cc-lang');
+    document.getElementById('city-close').addEventListener('click', () => { cityCard.hidden = true; });
+
+    function openCityCard(prop) {
+      ccCountry.textContent = prop.adm0name || prop.sov0name || '—';
+      ccCapital.textContent = prop.name || '—';
+      ccPop.textContent = formatPop(prop.pop_max);
+      const iso = (prop.iso_a2 && prop.iso_a2 !== '-99') ? prop.iso_a2 : '';
+      ccLang.textContent = (iso && LANG_BY_ISO[iso]) || '—';
+      cityCard.hidden = false;
+    }
+
+    const cityStatus = document.getElementById('city-status');
+    fetch(CITIES_URL)
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(geo => {
+        const caps = geo.features.filter(f => /^Admin-0 capital/.test(f.properties.featurecla || ''));
+        caps.forEach(f => addCityPoint(f.properties));
+        cityStatus.textContent = `首都点位：已加载（${caps.length} 个首都）`;
+        cityStatus.style.color = '#7cf29a';
+      })
+      .catch(err => {
+        cityStatus.textContent = '首都点位未加载：' + err.message;
+        cityStatus.style.color = '#ff8a8a';
+      });
+
+    /* ============================================================
+     * 文字标注（Canvas 精灵，不依赖额外标注库）
+     * ============================================================ */
+    function makeLabel(text, color) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 280; canvas.height = 96;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = 'rgba(8,12,26,.55)';
+      ctx.fillRect(6, 18, 268, 60);
+      ctx.font = 'bold 28px "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = color;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(text, 140, 48);
+      const tex = new THREE.CanvasTexture(canvas);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+      sp.scale.set(1.25, 0.43, 1);
+      return sp;
+    }
+
+    const labelLayer = new THREE.Group();
+    const addLabel = (text, color, lat, lon) => {
+      const sp = makeLabel(text, color);
+      sp.position.copy(llToVec(lat, lon, R * 1.18));
+      labelLayer.add(sp);
+    };
+    addLabel('赤道 0°', '#39d0ff', 0, 40);
+    addLabel('北回归线 23.5°N', '#ffd23f', 23.5, 40);
+    addLabel('南回归线 23.5°S', '#ffd23f', -23.5, 40);
+    addLabel('北极圈 66.5°N', '#b39ddb', 66.5, 40);
+    addLabel('南极圈 66.5°S', '#b39ddb', -66.5, 40);
+    addLabel('本初子午线 0°', '#7cf29a', 0, 0);
+    addLabel('地轴 66.5°', '#cccccc', 82, 0);
+    addLabel('国际日期变更线', '#ff6b6b', 12, 180);
+    addLabel('自西向东越过减一天', '#ff9a92', -12, 180);
+    earthGroup.add(labelLayer);
+
+    /* ============================================================
+     * 模块③：定位与半球判定（单击球体取点）
+     * ============================================================ */
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const pickMarker = new THREE.Mesh(
+      new THREE.SphereGeometry(0.045, 16, 16),
+      new THREE.MeshBasicMaterial({ color: COLOR.pick })
+    );
+    pickMarker.visible = false;
+    earthGroup.add(pickMarker);
+
+    const hudEmpty = document.getElementById('hud-empty');
+    const hudBody = document.getElementById('hud-body');
+    const hudCoords = document.getElementById('hud-coords');
+    const hudMeta = document.getElementById('hud-meta');
+    const hudDay = document.getElementById('hud-day');
+
+    function formatLat(lat) {
+      const a = Math.abs(lat).toFixed(1);
+      return lat >= 0 ? `${a}°N` : `${a}°S`;
+    }
+    function formatLon(lon) {
+      const a = Math.abs(lon).toFixed(1);
+      return lon >= 0 ? `${a}°E` : `${a}°W`;
+    }
+    // 南北半球以赤道为界；东西半球以 20°W–160°E 为东半球
+    function hemisphere(lat, lon) {
+      const ns = lat >= 0 ? '北半球' : '南半球';
+      const ew = (lon >= -20 && lon < 160) ? '东半球' : '西半球';
+      return { ns, ew };
+    }
+    // 五带判定
+    function climateZone(lat) {
+      const a = Math.abs(lat);
+      if (a <= 23.5) return '热带';
+      if (a <= 66.5) return lat > 0 ? '北温带' : '南温带';
+      return lat > 0 ? '北寒带' : '南寒带';
+    }
+
+    // 理论昼长（小时）：cosH = −tanφ·tanδ；x≤−1 极昼 24h，x≥1 极夜 0h
+    function dayLengthHours(phi, delta) {
+      if (Math.abs(delta) < 1e-6) return 12;
+      const p = DEG(phi), d = DEG(delta);
+      const x = -Math.tan(p) * Math.tan(d);
+      if (x <= -1) return 24;   // 同半球极昼
+      if (x >= 1) return 0;     // 异半球极夜
+      return 2 * Math.acos(x) / DEG(15);
+    }
+    // 昼夜状态：极圈以内（|φ|≥90−|δ|）按同/异半球判极昼极夜；圈外判昼长/短
+    function dayNightStatus(phi, delta) {
+      if (Math.abs(delta) < 1e-6) return '昼夜等长';
+      const polarLimit = 90 - Math.abs(delta);
+      if (Math.abs(phi) >= polarLimit - 1e-6) {
+        return phi * delta > 0 ? '极昼' : '极夜';
+      }
+      return phi * delta > 0 ? '昼长夜短' : '昼短夜长';
+    }
+
+    renderer.domElement.addEventListener('click', (e) => {
+      pointer.x = (e.clientX / innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      // 优先拾取首都点位：命中则弹出人文卡片，不再触发球体定位
+      const cityHit = raycaster.intersectObjects(cityMeshes, false)[0];
+      if (cityHit) { openCityCard(cityHit.object.userData.prop); return; }
+
+      const hit = raycaster.intersectObject(earth, false)[0];
+      if (!hit) return;
+
+      // 转换到地球组局部坐标，消除地轴倾斜对经纬度反算的影响
+      const local = earthGroup.worldToLocal(hit.point.clone()).normalize();
+      const lat = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(local.y, -1, 1)));
+      const lon = THREE.MathUtils.radToDeg(Math.atan2(local.x, local.z));
+      const { ns, ew } = hemisphere(lat, lon);
+      const zone = climateZone(lat);
+      const tz = timezoneName(lon);
+
+      pickMarker.position.copy(earthGroup.worldToLocal(hit.point.clone()));
+      pickMarker.visible = true;
+
+      hudEmpty.hidden = true;
+      hudBody.hidden = false;
+      hudCoords.textContent = `${formatLat(lat)} · ${formatLon(lon)}`;
+      hudMeta.innerHTML = `<b>${ns}</b> · <b>${ew}</b> · <b>${zone}</b> · <b>${tz}</b>`;
+      const dl = dayLengthHours(lat, state.decl);
+      const dn = dayNightStatus(lat, state.decl);
+      hudDay.innerHTML = `理论昼长：<b>${dl.toFixed(1)} 小时</b> · <b>${dn}</b>`;
+    });
+
+    /* ===== 首都点位悬停：变色 + 放大，移出恢复 ===== */
+    let hoverMesh = null;
+    function setHover(mesh, on) {
+      mesh.scale.setScalar(on ? 1.7 : 1);
+      mesh.material.color.setHex(on ? mesh.userData.hoverColor : mesh.userData.baseColor);
+    }
+    renderer.domElement.addEventListener('mousemove', (e) => {
+      pointer.x = (e.clientX / innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hit = raycaster.intersectObjects(cityMeshes, false)[0];
+      const mesh = hit ? hit.object : null;
+      if (mesh !== hoverMesh) {
+        if (hoverMesh) setHover(hoverMesh, false);
+        hoverMesh = mesh;
+        if (hoverMesh) setHover(hoverMesh, true);
+      }
+      renderer.domElement.style.cursor = hoverMesh ? 'pointer' : 'default';
+    });
+
+    /* ============================================================
+     * 渲染循环 / 自适应
+     * ============================================================ */
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      // 极圈呼吸脉动：透明度在 0.35–0.60 之间缓动
+      const t = breathClock.getElapsedTime();
+      const pulse = 0.35 + 0.25 * (0.5 + 0.5 * Math.sin(t * 2.2));
+      polarBreathMats.forEach(m => { m.opacity = pulse; });
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+  </script>
+</body>
+</html>
