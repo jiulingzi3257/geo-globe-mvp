@@ -4,7 +4,7 @@
 
 > 定位：**P0 教学原型（MVP）**，用于验证交互方式与考点图层覆盖；城市级下钻、完整成长体系等列入后续分期（见「路线图」）。
 
-![沙盘总览](screenshots/globe-overview.png)
+![沙盘总览](globe-overview.png)
 
 ## 功能特性
 
