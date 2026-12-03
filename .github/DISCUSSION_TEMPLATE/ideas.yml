@@ -1,0 +1,27 @@
+title: "[Idea] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎提出新图层、新考点或交互上的想法。发帖前先搜索是否已有同类建议。
+  - type: textarea
+    id: idea
+    attributes:
+      label: 想加的考点或图层
+      description: 你希望沙盘增加什么内容？
+    validations:
+      required: true
+  - type: textarea
+    id: expression
+    attributes:
+      label: 期望的表现方式
+      description: 希望用什么形式呈现（色带 / 箭头 / 点位 / 动画 / 卡片等）？
+    validations:
+      required: true
+  - type: textarea
+    id: rationale
+    attributes:
+      label: 理由 / 适用学段
+      description: 这个考点对应哪个学段、解决什么学习难点？（选填）
+    validations:
+      required: false

@@ -1,0 +1,46 @@
+title: "[Q&A] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎提问。发帖前先搜索已有讨论，避免重复；描述越具体，越容易得到解答。
+  - type: dropdown
+    id: stage
+    attributes:
+      label: 学段
+      options:
+        - 初中
+        - 高中
+        - 通用 / 跨学段
+    validations:
+      required: true
+  - type: dropdown
+    id: topic
+    attributes:
+      label: 涉及图层或考点
+      options:
+        - 经纬网 / 经纬度定位
+        - 五带（热量带）
+        - 陆地轮廓
+        - 首都 / 城市点位
+        - 时区 / 日界线
+        - 昼夜更替 / 晨昏线
+        - 昼长 / 极昼极夜
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: 问题现象
+      description: 你看到了什么、哪里不理解？尽量写清操作步骤。
+      placeholder: 例如：拖动直射纬度到夏至，北极圈附近为什么一直是白天？
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: 补充说明 / 截图链接
+      description: 已尝试的排查、相关截图或录屏链接（选填）。
+    validations:
+      required: false
